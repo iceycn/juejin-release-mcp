@@ -18,14 +18,7 @@
 
 ### 方式一：AI 助手配置（最简单）
 
-直接告诉你的 AI 助手（如龙虾、Cursor）：
-
-```
-请帮我配置 juejin-mcp-skills 技能，
-我的掘金 Cookie 是：sessionid=your_sessionid
-```
-
-AI 会自动帮你完成配置。
+把 MCP 服务器配进客户端，Cookie 只写在本机配置的 `env` 里，不要把真实 `sessionid` 发到对话或提交进仓库。
 
 ### 方式二：手动配置
 
