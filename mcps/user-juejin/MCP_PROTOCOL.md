@@ -10,7 +10,7 @@
 | Python 包 | `user-juejin-mcp`，入口 `user_juejin.server:main` |
 | 传输 | stdio（`user-juejin-mcp` 进程由客户端拉起） |
 
-## 联调测试结论（2025-04）
+## 联调测试结论（2026-12 复核）
 
 1. **TLS / 证书**  
    - 使用 Python `urllib` 直连 `https://api.juejin.cn` 时，部分环境出现 `SSL: CERTIFICATE_VERIFY_FAILED`。  
@@ -26,11 +26,18 @@
    - 创建草稿：`POST /content_api/v1/article_draft/create?aid=...`  
    - 发布：`POST /content_api/v1/article/publish?aid=...&uuid=...`  
    - 我的文章：`POST /content_api/v1/article/list_by_user?aid=...&uuid=...&spider=0`  
-   - 更新草稿：`POST /content_api/v1/article_draft/update?aid=...&uuid=...`  
+   - 草稿列表：`POST /content_api/v1/article_draft/list_by_user`  
+   - 更新草稿：`POST /content_api/v1/article_draft/update?aid=...&uuid=...`（请求体字段 `id`）  
+   - 删除草稿：`POST /content_api/v1/article_draft/delete`（请求体字段 `draft_id`）  
+   - 文章详情：`POST /content_api/v1/article/detail`（`article_id` 为字符串，且需 `client_type=2608`）  
+   - 用户信息：`GET /user_api/v1/user/get`  
+   - 标签列表：`POST /tag_api/v1/query_tag_list`，游标分页字段为 `cursor` / `limit` / `sort_type` / `key_word`  
+   - 已发布文章没有 `article/update` 路由；更新走详情取 `draft_id` → 更新草稿 → 再发布  
 
 4. **工具与流程**  
    - `publish_article`：内部顺序为 **创建草稿 → 发布**。  
    - `update_draft` + `publishAfterUpdate=true`：**先更新草稿再发布**。  
+   - 发布请求的 `origin_word_count` / `encrypted_word_count` 为可选；未传 `origin_word_count` 时用正文长度估算。
 
 5. **本地一次性脚本**  
    - `scripts/publish_rootseeker_once.py`：用于连通性验证（需 `JUEJIN_COOKIE`），非 MCP 协议的一部分。

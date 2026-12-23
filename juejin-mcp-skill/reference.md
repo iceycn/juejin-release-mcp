@@ -213,9 +213,12 @@
 | `/content_api/v1/article_draft/delete` | POST | 删除草稿 |
 | `/content_api/v1/article_draft/list_by_user` | POST | 草稿列表 |
 | `/content_api/v1/article/publish` | POST | 发布文章 |
+| `/content_api/v1/article/detail` | POST | 文章详情 |
+| `/content_api/v1/article/delete` | POST | 删除文章 |
 | `/content_api/v1/article/list_by_user` | POST | 文章列表 |
 | `/tag_api/v1/query_category_list` | POST | 分类列表 |
 | `/tag_api/v1/query_tag_list` | POST | 标签列表 |
+| `/user_api/v1/user/get` | GET | 当前登录用户信息 |
 
 ## 常见问题
 

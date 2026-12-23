@@ -58,6 +58,7 @@ pip-delete-this-directory.txt
 *.local
 .mcp.json
 mcp-config.json
+.pypirc
 
 # OS
 .DS_Store

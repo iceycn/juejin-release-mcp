@@ -1,5 +1,13 @@
 """
 掘金 MCP 服务器入口
+
+同时兼容 mcp Python SDK 1.x 与 2.x：
+
+- 1.x：`Server.list_tools()` / `Server.call_tool()` 装饰器
+- 2.x：装饰器已被移除，改为 `Server.add_request_handler(method, params_type, handler)`
+
+两代 SDK 的差异全部收敛在 `_register_handlers()`，业务逻辑只写在
+`list_tool_definitions()` 与 `dispatch_tool()` 里，测试也直接打这两个函数。
 """
 
 import asyncio
@@ -12,11 +20,18 @@ from mcp.server import Server
 from mcp.server.stdio import stdio_server
 from mcp.types import Tool, TextContent
 
-from .config import JuejinConfig
-from .clients.juejin_client import JuejinClient
-from .mcp_instructions import JUEJIN_MCP_INSTRUCTIONS_ZH
-from .services.article_service import ArticleService
 from . import __version__
+from .clients.juejin_client import JuejinClient
+from .config import JuejinConfig
+from .mcp_instructions import JUEJIN_MCP_INSTRUCTIONS_ZH
+from .models.request import (
+    ListArticlesRequest,
+    ListDraftsRequest,
+    ListTagsRequest,
+    PublishArticleRequest,
+    UpdateDraftRequest,
+)
+from .services.article_service import ArticleService
 
 # 配置日志
 logging.basicConfig(
@@ -62,10 +77,20 @@ def _json_result(data: Any) -> str:
     return str(data)
 
 
+def _text(data: Any) -> list[TextContent]:
+    return [TextContent(type="text", text=_json_result(data))]
+
+
+def _require(arguments: dict, key: str) -> Any:
+    """取必填参数；缺失时抛出带参数名的错误，便于调用方定位。"""
+    if key not in arguments or arguments[key] is None:
+        raise KeyError(f"缺少必填参数: {key}")
+    return arguments[key]
+
+
 # ==================== 工具定义 ====================
 
-@server.list_tools()
-async def list_tools() -> list[Tool]:
+async def list_tool_definitions() -> list[Tool]:
     """列出所有可用工具"""
     return [
         Tool(
@@ -79,6 +104,14 @@ async def list_tools() -> list[Tool]:
                     "description": {"type": "string", "description": "文章摘要，可选。为空时自动从正文提取"},
                     "categoryId": {"type": "string", "description": "分类 ID，可选"},
                     "tagIds": {"type": "array", "items": {"type": "string"}, "description": "标签 ID 列表，可选"},
+                    "originWordCount": {
+                        "type": "integer",
+                        "description": "发布请求 origin_word_count，可选；未传时用正文长度估算",
+                    },
+                    "encryptedWordCount": {
+                        "type": "integer",
+                        "description": "发布请求 encrypted_word_count，可选；实测可省略",
+                    },
                 },
                 "required": ["title", "content"],
             },
@@ -129,7 +162,7 @@ async def list_tools() -> list[Tool]:
                     },
                     "encryptedWordCount": {
                         "type": "integer",
-                        "description": "发布请求 encrypted_word_count，可选；与网页一致时可从开发者工具复制",
+                        "description": "发布请求 encrypted_word_count，可选；实测可省略",
                     },
                     "originWordCount": {
                         "type": "integer",
@@ -141,7 +174,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="delete_draft",
-            description="删除掘金文章草稿。根据草稿 ID 删除草稿。",
+            description="删除掘金文章草稿。根据草稿 ID 删除草稿（请求体字段为 draft_id）。",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -158,12 +191,13 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "page": {"type": "integer", "description": "页码，从 1 开始，默认 1"},
                     "pageSize": {"type": "integer", "description": "每页数量，默认 10"},
+                    "keyword": {"type": "string", "description": "搜索关键词，可选"},
                 },
             },
         ),
         Tool(
             name="get_article",
-            description="获取掘金文章详情。根据文章 ID 获取文章内容。",
+            description="获取掘金文章详情。根据文章 ID 获取文章内容（含正文 mark_content 与 draft_id）。",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -193,7 +227,11 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="update_article",
-            description="更新已发布的掘金文章。根据文章 ID 更新文章内容。",
+            description=(
+                "更新已发布的掘金文章。掘金没有 article/update 接口，"
+                "内部按创作者中心「保存修改后发布」的链路执行："
+                "article/detail（取 draft_id）→ article_draft/update → article/publish。"
+            ),
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -203,6 +241,15 @@ async def list_tools() -> list[Tool]:
                     "description": {"type": "string", "description": "文章摘要，可选"},
                     "categoryId": {"type": "string", "description": "分类 ID，可选"},
                     "tagIds": {"type": "array", "items": {"type": "string"}, "description": "标签 ID 列表，可选"},
+                    "coverImage": {"type": "string", "description": "封面图片 URL，可选"},
+                    "originWordCount": {
+                        "type": "integer",
+                        "description": "发布请求 origin_word_count，可选；未传时用正文长度估算",
+                    },
+                    "encryptedWordCount": {
+                        "type": "integer",
+                        "description": "发布请求 encrypted_word_count，可选；实测可省略",
+                    },
                 },
                 "required": ["articleId"],
             },
@@ -225,13 +272,17 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="list_tags",
-            description="获取掘金文章标签列表。返回热门标签或根据关键词搜索标签。",
+            description=(
+                "获取掘金文章标签列表。返回热门标签或根据关键词搜索标签。"
+                "该接口是游标分页，page 会被换算成偏移量 cursor。"
+            ),
             inputSchema={
                 "type": "object",
                 "properties": {
                     "keyword": {"type": "string", "description": "搜索关键词，可选"},
                     "page": {"type": "integer", "description": "页码，默认 1"},
                     "pageSize": {"type": "integer", "description": "每页数量，默认 20"},
+                    "sortType": {"type": "integer", "description": "排序类型 sort_type，默认 1"},
                 },
             },
         ),
@@ -243,39 +294,41 @@ async def list_tools() -> list[Tool]:
     ]
 
 
-@server.call_tool()
-async def call_tool(name: str, arguments: dict) -> list[TextContent]:
-    """执行工具调用"""
+# ==================== 工具分发 ====================
+
+async def dispatch_tool(name: str, arguments: dict) -> list[TextContent]:
+    """执行工具调用（两代 SDK 共用的业务入口）"""
     try:
         client = get_client()
         article_service = get_article_service()
-        
+
         if name == "publish_article":
             result = article_service.publish_article(
-                title=arguments["title"],
-                content=arguments["content"],
+                title=_require(arguments, "title"),
+                content=_require(arguments, "content"),
                 description=arguments.get("description"),
                 category_id=arguments.get("categoryId"),
                 tag_ids=arguments.get("tagIds"),
+                origin_word_count=arguments.get("originWordCount"),
+                encrypted_word_count=arguments.get("encryptedWordCount"),
             )
-            return [TextContent(type="text", text=_json_result(result))]
-        
+            return _text(result)
+
         elif name == "create_draft":
             result = article_service.create_draft(
-                title=arguments["title"],
-                content=arguments["content"],
+                title=_require(arguments, "title"),
+                content=_require(arguments, "content"),
                 description=arguments.get("description"),
                 category_id=arguments.get("categoryId"),
                 tag_ids=arguments.get("tagIds"),
                 cover_image=arguments.get("coverImage"),
             )
-            return [TextContent(type="text", text=_json_result(result))]
-        
-        elif name == "update_draft":
-            from ..models.request import PublishArticleRequest, UpdateDraftRequest
+            return _text(result)
 
+        elif name == "update_draft":
+            draft_id = _require(arguments, "draftId")
             req = UpdateDraftRequest(
-                draft_id=arguments["draftId"],
+                draft_id=draft_id,
                 title=arguments.get("title"),
                 content=arguments.get("content"),
                 description=arguments.get("description"),
@@ -293,12 +346,12 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             resp = client.update_draft(req)
             result: dict = {
                 "success": resp.success,
-                "draft_id": resp.draft_id or arguments["draftId"],
+                "draft_id": resp.draft_id or draft_id,
                 "error": resp.err_msg if not resp.success else None,
             }
             if resp.success and arguments.get("publishAfterUpdate"):
                 pub = PublishArticleRequest(
-                    draft_id=arguments["draftId"],
+                    draft_id=draft_id,
                     sync_to_org=False,
                     column_ids=[],
                     theme_ids=[],
@@ -314,22 +367,24 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                     "link": pub_resp.link,
                     "error": pub_resp.err_msg if not pub_resp.success else None,
                 }
-            return [TextContent(type="text", text=_json_result(result))]
-        
+            return _text(result)
+
         elif name == "delete_draft":
-            result = client.delete_draft(arguments["draftId"])
-            return [TextContent(type="text", text=_json_result(result))]
-        
+            result = client.delete_draft(_require(arguments, "draftId"))
+            return _text(result)
+
         elif name == "list_drafts":
-            from ..models.request import ListDraftsRequest
             req = ListDraftsRequest(
                 page=arguments.get("page", 1),
                 page_size=arguments.get("pageSize", 10),
+                keyword=arguments.get("keyword"),
             )
             resp = client.list_drafts(req)
             result = {
                 "success": resp.success,
+                "error": resp.err_msg if not resp.success else None,
                 "total": resp.total,
+                "has_more": resp.has_more,
                 "drafts": [
                     {
                         "id": d.id,
@@ -343,14 +398,13 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                     for d in resp.drafts
                 ],
             }
-            return [TextContent(type="text", text=_json_result(result))]
-        
+            return _text(result)
+
         elif name == "get_article":
-            result = client.get_article(arguments["articleId"])
-            return [TextContent(type="text", text=_json_result(result))]
-        
+            result = client.get_article(_require(arguments, "articleId"))
+            return _text(result)
+
         elif name == "list_articles":
-            from ..models.request import ListArticlesRequest
             req = ListArticlesRequest(
                 page=arguments.get("page", 1),
                 page_size=arguments.get("pageSize", 10),
@@ -360,70 +414,84 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             resp = client.list_articles(req)
             result = {
                 "success": resp.success,
+                "error": resp.err_msg if not resp.success else None,
                 "total": resp.total,
-                "has_more": getattr(resp, "has_more", False),
+                "has_more": resp.has_more,
                 "articles": [
                     {
                         "article_id": a.article_id,
+                        "draft_id": a.draft_id,
                         "title": a.title,
                         "brief_content": a.brief_content,
+                        "category_id": a.category_id,
+                        "tag_ids": a.tag_ids,
                         "view_count": a.view_count,
                         "digg_count": a.digg_count,
                         "comment_count": a.comment_count,
                         "ctime": a.ctime,
+                        "audit_status": a.audit_status,
                     }
                     for a in resp.articles
                 ],
             }
-            return [TextContent(type="text", text=_json_result(result))]
-        
+            return _text(result)
+
         elif name == "update_article":
             result = client.update_article(
-                arguments["articleId"],
+                _require(arguments, "articleId"),
                 title=arguments.get("title"),
                 mark_content=arguments.get("content"),
                 brief_content=arguments.get("description"),
                 category_id=arguments.get("categoryId"),
                 tag_ids=arguments.get("tagIds"),
+                cover_image=arguments.get("coverImage"),
+                origin_word_count=arguments.get("originWordCount"),
+                encrypted_word_count=arguments.get("encryptedWordCount"),
             )
-            return [TextContent(type="text", text=_json_result(result))]
-        
+            return _text(result)
+
         elif name == "delete_article":
-            result = client.delete_article(arguments["articleId"])
-            return [TextContent(type="text", text=_json_result(result))]
-        
+            result = client.delete_article(_require(arguments, "articleId"))
+            return _text(result)
+
         elif name == "list_categories":
             resp = client.list_categories()
             result = {
                 "success": resp.success,
+                "error": resp.err_msg if not resp.success else None,
                 "categories": [
-                    {"id": c.category_id, "name": c.category_name}
+                    {"id": c.category_id, "name": c.category_name, "url": c.category_url}
                     for c in resp.categories
                 ],
             }
-            return [TextContent(type="text", text=_json_result(result))]
-        
+            return _text(result)
+
         elif name == "list_tags":
-            from ..models.request import ListTagsRequest
             req = ListTagsRequest(
                 keyword=arguments.get("keyword"),
                 page=arguments.get("page", 1),
                 page_size=arguments.get("pageSize", 20),
+                sort_type=arguments.get("sortType", 1),
             )
             resp = client.list_tags(req)
             result = {
                 "success": resp.success,
+                "error": resp.err_msg if not resp.success else None,
+                "total": resp.total,
+                "has_more": resp.has_more,
+                "next_cursor": resp.next_cursor,
                 "tags": [
                     {"id": t.tag_id, "name": t.tag_name, "article_count": t.article_count}
                     for t in resp.tags
                 ],
             }
-            return [TextContent(type="text", text=_json_result(result))]
-        
+            return _text(result)
+
         elif name == "get_user_info":
             resp = client.get_user_info()
             result = {
                 "success": resp.success,
+                "error": resp.err_msg if not resp.success else None,
                 "user_id": resp.user_id,
                 "user_name": resp.user_name,
                 "avatar_url": resp.avatar_url,
@@ -431,16 +499,69 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                 "job_title": resp.job_title,
                 "level": resp.level,
                 "article_count": resp.article_count,
+                "digg_count": resp.digg_count,
+                "view_count": resp.view_count,
                 "follower_count": resp.follower_count,
+                "followee_count": resp.followee_count,
+                "can_tag_cnt": resp.can_tag_cnt,
             }
-            return [TextContent(type="text", text=_json_result(result))]
-        
+            return _text(result)
+
         else:
-            return [TextContent(type="text", text=f"未知工具: {name}")]
-    
+            return _text({"success": False, "error": f"未知工具: {name}"})
+
+    except KeyError as e:
+        logger.warning(f"工具参数缺失: {name} - {e}")
+        return _text({"success": False, "error": str(e).strip("'")})
     except Exception as e:
         logger.exception(f"工具执行失败: {name}")
-        return [TextContent(type="text", text=_json_result({"success": False, "error": str(e)}))]
+        return _text({"success": False, "error": str(e)})
+
+
+# ==================== SDK 兼容注册 ====================
+
+def _register_handlers() -> None:
+    """按当前安装的 SDK 版本注册 tools/list 与 tools/call 处理器。
+
+    mcp 1.x 提供 `Server.list_tools()` / `Server.call_tool()` 装饰器；
+    mcp 2.x 移除了装饰器，改为 `Server.add_request_handler(method, params_type, handler)`，
+    处理器签名为 `(ctx, params) -> result`。
+    """
+    if hasattr(server, "list_tools") and hasattr(server, "call_tool"):
+        # ---- mcp 1.x ----
+        @server.list_tools()
+        async def _list_tools_legacy() -> list[Tool]:
+            return await list_tool_definitions()
+
+        @server.call_tool()
+        async def _call_tool_legacy(name: str, arguments: dict) -> list[TextContent]:
+            return await dispatch_tool(name, arguments or {})
+
+        logger.debug("已按 mcp 1.x 装饰器方式注册处理器")
+        return
+
+    if not hasattr(server, "add_request_handler"):
+        raise RuntimeError(
+            "当前 mcp SDK 既没有 list_tools/call_tool 装饰器，也没有 add_request_handler，"
+            "无法注册工具处理器；请安装 mcp>=1.0.0"
+        )
+
+    # ---- mcp 2.x ----
+    import mcp.types as types
+
+    async def _list_tools_modern(ctx, params):
+        return types.ListToolsResult(tools=await list_tool_definitions())
+
+    async def _call_tool_modern(ctx, params):
+        content = await dispatch_tool(params.name, params.arguments or {})
+        return types.CallToolResult(content=list(content))
+
+    server.add_request_handler("tools/list", types.PaginatedRequestParams, _list_tools_modern)
+    server.add_request_handler("tools/call", types.CallToolRequestParams, _call_tool_modern)
+    logger.debug("已按 mcp 2.x add_request_handler 方式注册处理器")
+
+
+_register_handlers()
 
 
 async def run_server():

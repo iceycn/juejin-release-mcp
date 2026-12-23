@@ -4,7 +4,7 @@
 2026-04-02
 
 ## 测试环境
-- Cookie: sessionid=dc673cde72c7c81539d2fa39e65f532e
+- Cookie: 使用环境变量 `JUEJIN_COOKIE` 注入，本文档不保存真实凭据
 - 测试工具: Python + urllib
 
 ## 核心结论
@@ -37,9 +37,9 @@ export JUEJIN_COOKIE="sessionid=你的sessionid"
 | 删除草稿 | `content_api/v1/article_draft/delete` | sessionid | 参数用 `draft_id` 不是 `id` |
 | 删除文章 | `content_api/v1/article/delete` | sessionid | 参数用 `article_id` |
 
-### 3. 发布文章特殊要求
+### 3. 发布文章字数参数
 
-发布文章除了 sessionid，**还必需两个字数参数**：
+2026-12-23 带真实凭据的多轮实测表明：`origin_word_count` 与 `encrypted_word_count` **都是可选参数**。客户端默认用正文长度估算 `origin_word_count`，并省略 `encrypted_word_count`。
 
 ```json
 {
@@ -47,17 +47,11 @@ export JUEJIN_COOKIE="sessionid=你的sessionid"
   "sync_to_org": false,
   "column_ids": [],
   "theme_ids": [],
-  "encrypted_word_count": 1077871,  // 必需！从浏览器开发者工具复制
-  "origin_word_count": 15            // 必需！正文实际字数
+  "origin_word_count": 15
 }
 ```
 
-**如何获取字数参数：**
-1. 在掘金创作者中心编辑文章
-2. 打开浏览器开发者工具 (F12)
-3. 点击"发布"按钮
-4. 查看 Network 中的 `article/publish` 请求
-5. 复制请求体中的 `encrypted_word_count` 和 `origin_word_count`
+旧记录曾认为两个字数参数都必需、且 `encrypted_word_count` 需从浏览器复制，该结论与当前线上参数校验行为不符。
 
 ### 4. 各接口请求参数说明
 
@@ -125,7 +119,7 @@ export JUEJIN_COOKIE="sessionid=你的sessionid"
 | 错误 | 原因 | 解决 |
 |------|------|------|
 | "请求路由不存在" | 使用了错误的 URL | 草稿列表用 `list_by_user` 不是 `list` |
-| "参数错误" | 发布时缺少字数参数 | 添加 `encrypted_word_count` 和 `origin_word_count` |
+| "参数错误" | 请求参数名或类型不符合接口要求 | 对照本文各接口的参数名；发布接口的字数参数为可选 |
 | 返回空数据 | Cookie 无效或过期 | 重新从浏览器获取 sessionid |
 
 ### 6. 参考 cURL 命令
@@ -177,7 +171,7 @@ curl 'https://api.juejin.cn/content_api/v1/article_draft/update' \
 curl 'https://api.juejin.cn/content_api/v1/article/publish' \
   -H 'Cookie: sessionid=xxx' \
   -H 'Content-Type: application/json' \
-  --data '{"draft_id":"xxx","sync_to_org":false,"column_ids":[],"theme_ids":[],"encrypted_word_count":1077871,"origin_word_count":15}'
+  --data '{"draft_id":"xxx","sync_to_org":false,"column_ids":[],"theme_ids":[],"origin_word_count":15}'
 
 # 删除草稿（注意用 draft_id 不是 id）
 curl 'https://api.juejin.cn/content_api/v1/article_draft/delete' \
@@ -196,4 +190,4 @@ curl 'https://api.juejin.cn/content_api/v1/article/delete' \
 
 1. **简化配置**: 移除 `aid` 和 `uuid` 配置项
 2. **修正 URL**: 草稿列表使用 `list_by_user`
-3. **发布接口**: 确保传入 `encrypted_word_count` 和 `origin_word_count`
+3. **发布接口**: `origin_word_count` / `encrypted_word_count` 均为可选；客户端默认估算 `origin_word_count`

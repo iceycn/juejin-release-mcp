@@ -1,5 +1,7 @@
 """
-掘金 API 真实请求测试 - 调试版本
+手动调试脚本：会请求真实掘金接口。pytest 不会收集本文件。
+
+需要环境变量 JUEJIN_COOKIE。
 """
 
 import os
@@ -70,7 +72,7 @@ def debug_api_response():
 
     # 1. 测试用户信息 (GET)
     print("\n1. 用户信息接口 (GET):")
-    url = "https://api.juejin.cn/user_api/v1/user/info?aid=2608"
+    url = "https://api.juejin.cn/user_api/v1/user/get?aid=2608"
     print(f"   URL: {url}")
     try:
         raw = request_get(url, headers)
@@ -90,7 +92,7 @@ def debug_api_response():
 
     # 3. 测试草稿列表 (POST)
     print("\n3. 草稿列表接口 (POST):")
-    url = "https://api.juejin.cn/content_api/v1/article_draft/list"
+    url = "https://api.juejin.cn/content_api/v1/article_draft/list_by_user"
     print(f"   URL: {url}")
     try:
         raw = request_post(url, {"page_no": 1, "page_size": 5}, headers)

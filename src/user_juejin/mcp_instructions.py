@@ -12,8 +12,9 @@ JUEJIN_MCP_INSTRUCTIONS_ZH = """
 
 ## 联调测试结论（已实现于 HTTP 客户端）
 - Python `urllib` 在部分环境会出现 `SSL: CERTIFICATE_VERIFY_FAILED`：本服务依赖 **certifi** 指定 CA 路径发起 HTTPS；若仍失败，请检查系统/公司代理与证书。
-- 创建草稿：`POST .../article_draft/create?aid=...`；发布：`POST .../article/publish?aid=...&uuid=...`；我的文章列表：`POST .../article/list_by_user?aid=...&uuid=...&spider=0`。与创作者中心抓包保持一致即可。
-- 工具 `publish_article` 内部顺序为：创建草稿 → 发布；`update_draft` 可设 `publishAfterUpdate=true` 实现「更新并发布」。
+- 创建草稿：`POST .../article_draft/create?aid=...`；发布：`POST .../article/publish?aid=...&uuid=...`；草稿列表：`POST .../article_draft/list_by_user`；我的文章列表：`POST .../article/list_by_user?aid=...&uuid=...&spider=0`；用户信息：`GET .../user_api/v1/user/get`。
+- 工具 `publish_article` 内部顺序为：创建草稿 → 发布；`update_draft` 可设 `publishAfterUpdate=true` 实现「更新并发布」。已发布文章没有 `article/update` 路由，`update_article` 走详情取 `draft_id` → 更新草稿 → 再发布。
+- 发布接口的 `origin_word_count` / `encrypted_word_count` 为可选；未传 `origin_word_count` 时用正文长度估算。
 
 ## 安全
 - 勿在对话或仓库中粘贴完整 Cookie；日志中不得打印 Cookie。

@@ -1,7 +1,7 @@
 # 掘金 MCP 服务器
 
 <p align="center">
-    <img src="https://img.shields.io/badge/version-0.1.1-blue.svg" alt="Version">
+    <img src="https://img.shields.io/badge/version-0.2.0-blue.svg" alt="Version">
     <img src="https://img.shields.io/badge/python-3.10+-blue.svg" alt="Python Version">
     <img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License">
     <img src="https://img.shields.io/badge/MCP-protocol-orange.svg" alt="MCP Protocol">
@@ -173,13 +173,13 @@ juejin-release-mcp
 |--------|------|----------|
 | `publish_article` | 发布文章（创建草稿+发布） | `title`, `content` |
 | `create_draft` | 创建草稿 | `title`, `content` |
-| `update_draft` | 更新草稿 | `draft_id` |
-| `delete_draft` | 删除草稿 | `draft_id` |
+| `update_draft` | 更新草稿 | `draftId` |
+| `delete_draft` | 删除草稿 | `draftId` |
 | `list_drafts` | 获取草稿列表 | - |
-| `get_article` | 获取文章详情 | `article_id` |
+| `get_article` | 获取文章详情 | `articleId` |
 | `list_articles` | 获取文章列表 | - |
-| `update_article` | 更新文章 | `article_id` |
-| `delete_article` | 删除文章 | `article_id` |
+| `update_article` | 更新文章 | `articleId` |
+| `delete_article` | 删除文章 | `articleId` |
 | `list_categories` | 获取分类列表 | - |
 | `list_tags` | 获取标签列表 | - |
 | `get_user_info` | 获取用户信息 | - |
@@ -231,9 +231,12 @@ juejin-release-mcp
 | `/content_api/v1/article_draft/delete` | POST | 删除草稿 |
 | `/content_api/v1/article_draft/list_by_user` | POST | 草稿列表 |
 | `/content_api/v1/article/publish` | POST | 发布文章 |
+| `/content_api/v1/article/detail` | POST | 文章详情 |
+| `/content_api/v1/article/delete` | POST | 删除文章 |
 | `/content_api/v1/article/list_by_user` | POST | 文章列表 |
 | `/tag_api/v1/query_category_list` | POST | 分类列表 |
 | `/tag_api/v1/query_tag_list` | POST | 标签列表 |
+| `/user_api/v1/user/get` | GET | 当前登录用户信息 |
 
 ---
 
@@ -252,7 +255,7 @@ mypy src/
 
 # 本地运行
 export JUEJIN_COOKIE="sessionid=xxx"
-python -m src.juejin_release_mcp.server
+python -m user_juejin.server
 ```
 
 ### 发布到 PyPI

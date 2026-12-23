@@ -2,7 +2,6 @@
 模型测试
 """
 
-import pytest
 from user_juejin.models.request import (
     CreateDraftRequest,
     UpdateDraftRequest,
@@ -81,15 +80,21 @@ class TestCreateDraftResponse:
         assert resp.article_id == ""
 
     def test_from_dict_error(self):
-        """测试从字典创建错误响应 - data 为 None 时会抛出 AttributeError"""
+        """测试从字典创建错误响应 - data 为 None 时应安全返回空值
+
+        旧实现直接链式 .get()，data=None 会抛 AttributeError（该异常会被
+        server.py 的兜底 except 吞掉，用户只看到工具失败）。修复后不再抛异常。
+        """
         data = {
             "err_no": 1,
             "err_msg": "创建失败",
             "data": None,
         }
-        # 当前实现中 data=None 会导致 AttributeError
-        with pytest.raises(AttributeError):
-            CreateDraftResponse.from_dict(data)
+        resp = CreateDraftResponse.from_dict(data)
+        assert resp.success is False
+        assert resp.err_msg == "创建失败"
+        assert resp.draft_id == ""
+        assert resp.article_id == ""
 
 
 class TestPublishArticleResponse:

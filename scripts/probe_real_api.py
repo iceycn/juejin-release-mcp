@@ -1,5 +1,7 @@
 """
-掘金 API 真实请求测试 - 完整测试
+手动探测脚本：会请求真实掘金接口。pytest 不会收集本文件。
+
+需要环境变量 JUEJIN_COOKIE。删除草稿使用 draft_id。
 """
 
 import os
@@ -102,7 +104,7 @@ def test_api():
     # 3. 草稿列表 (POST) - 需要 aid/uuid
     print("\n📝 测试: 草稿列表")
     try:
-        url = "https://api.juejin.cn/content_api/v1/article_draft/list?aid=2608"
+        url = "https://api.juejin.cn/content_api/v1/article_draft/list_by_user?aid=2608"
         raw = request_post(url, {"page_no": 1, "page_size": 5}, headers)
         if raw.get("err_no") == 0:
             drafts = raw.get("data", [])
@@ -156,7 +158,7 @@ def test_api():
             # 删除测试草稿
             print("\n🗑️ 测试: 删除草稿")
             del_url = "https://api.juejin.cn/content_api/v1/article_draft/delete"
-            del_raw = request_post(del_url, {"id": draft_id}, headers)
+            del_raw = request_post(del_url, {"draft_id": draft_id}, headers)
             if del_raw.get("err_no") == 0:
                 print(f"   ✅ 成功! 已删除草稿 {draft_id}")
                 results.append(("删除草稿", True, "已删除"))

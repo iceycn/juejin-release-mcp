@@ -26,7 +26,7 @@ description: 通过 MCP 协议管理掘金文章，支持发布文章、管理�
 
 ```
 请帮我配置 juejin-mcp-skill 技能，
-我的掘金 Cookie 是：sessionid=dc673cde72c7c81539d2fa3xxxxxxxx
+我的掘金 Cookie 是：sessionid=your_sessionid
 ```
 
 AI 会自动帮你完成配置，无需手动编辑文件。
@@ -116,7 +116,7 @@ pip install juejin-release-mcp
 | `list_drafts` | 草稿列表 | - |
 | `get_article` | 获取文章详情 | `articleId` |
 | `list_articles` | 文章列表 | - |
-| `update_article` | 更新文章 | `articleId` |
+| `update_article` | 更新文章（内部走草稿更新后再发布） | `articleId` |
 | `delete_article` | 删除文章 | `articleId` |
 | `list_categories` | 分类列表 | - |
 | `list_tags` | 标签列表 | - |
@@ -189,7 +189,7 @@ A: Cookie 可能已过期（有效期约 30 天），请重新获取并更新。
 
 ### Q: 提示 "参数错误"
 
-A: 请检查必填参数是否正确传递，特别是 `title` 和 `content` 字段。
+A: 请检查必填参数是否正确传递，特别是 `title` 和 `content` 字段。发布接口的字数参数为可选；若账号返回 `err_no=1012`，表示掘金侧限制了该账号发文，需要先在创作者中心处理账号状态。
 
 ---
 

@@ -1,6 +1,6 @@
 [project]
 name = "juejin-release-mcp"
-version = "0.1.1"
+version = "0.2.0"
 description = "掘金 MCP 服务器 - 使大语言模型通过 MCP 协议管理掘金文章"
 readme = "README.md"
 requires-python = ">=3.10"

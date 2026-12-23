@@ -22,7 +22,7 @@
 
 ```
 请帮我配置 juejin-mcp-skills 技能，
-我的掘金 Cookie 是：sessionid=dc673cde72c7c81539d2fa3xxxxxxxx
+我的掘金 Cookie 是：sessionid=your_sessionid
 ```
 
 AI 会自动帮你完成配置。

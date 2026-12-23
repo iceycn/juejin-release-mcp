@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
+### Added
+- 同时兼容 mcp Python SDK 1.x 与 2.x：1.x 继续走 `list_tools` / `call_tool` 装饰器，2.x 改走 `add_request_handler`
+- 回归测试覆盖响应解析、客户端请求构造、MCP 工具分发；`pytest` 默认不再收集会打真实接口的脚本
+- `scripts/verify_readonly.py`：用真实账号做只读冒烟验证
+
+### Changed
+- 草稿列表改为 `article_draft/list_by_user`
+- 用户信息改为 `GET user_api/v1/user/get`
+- 标签列表改为游标分页：`cursor` + `limit` + `sort_type` + `key_word`
+- `article/detail` 请求携带字符串 `article_id` 与 `client_type=2608`
+- 更新已发布文章走 `article/detail` → `article_draft/update` → `article/publish`
+- `article_draft/delete` 请求体使用 `draft_id`
+- 发布接口的 `origin_word_count` / `encrypted_word_count` 按实测作为可选参数；未传 `origin_word_count` 时用正文长度估算
+
+### Fixed
+- #1：全新安装会解析到 mcp 2.x，`Server.list_tools` 已移除，启动即崩
+- #2：`update_draft` / `list_drafts` / `list_articles` / `list_tags` 越级相对导入；草稿列表、标签搜索、用户信息三个失效接口
+- #3：列表类接口按 `data.data.*` 解析，真实 `data` 是数组，导致 `AttributeError`
+- #4：`delete_draft` 误传 `id`、标签列表误传 `page_no`/`page_size`
+
+### Security
+- 从仓库移除硬编码掘金 Cookie 的 `tests/test_full_cookie.py`
+- 取消跟踪 `.mcp.json` 与 `mcp-config.json`，避免本地凭据继续进入版本库
+- 文档与 skill 示例不再包含真实 `sessionid`
+
 ## [0.1.1] - 2025-04-02
 
 ### Added
